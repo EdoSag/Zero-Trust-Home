@@ -25,6 +25,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
 
     <application
+        android:allowBackup="false"
         android:supportsRtl="true"
         android:label="ZT Home"
         android:name="${applicationName}"
