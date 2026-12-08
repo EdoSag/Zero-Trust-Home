@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:zero_trust_core/zero_trust_core.dart';
 
-import '../../app/auth_providers.dart';
 import '../../data/home_store.dart';
 import '../../model/device.dart';
 import 'tuya_adapter.dart';
@@ -45,6 +45,12 @@ final tuyaShareProvider = Provider<TuyaShare>((ref) => TuyaShare());
 /// Keys read by "Link Smart Life", by device id. Kept in memory only, until
 /// the app closes: a key is saved (encrypted, with its device) once the
 /// device is added.
+/// Whose keys these are: the signed-in account, or 'local' when Home is
+/// used without an account. Tests set their own.
+final tuyaAccountProvider = Provider<String>(
+  (ref) => ref.watch(ztSignedInUserIdProvider) ?? 'local',
+);
+
 final tuyaKeysProvider =
     NotifierProvider<TuyaKeys, Map<String, TuyaSharedDevice>>(TuyaKeys.new);
 
@@ -52,13 +58,13 @@ class TuyaKeys extends Notifier<Map<String, TuyaSharedDevice>> {
   @override
   Map<String, TuyaSharedDevice> build() {
     // Another account signing in starts with no keys.
-    ref.watch(currentUserProvider.select((user) => user?.id));
+    ref.watch(tuyaAccountProvider);
     return const {};
   }
 
   /// The account the keys are read for: pass it to [take], so keys read
   /// for an account that signed out meanwhile are dropped.
-  String? get account => ref.read(currentUserProvider)?.id;
+  String get account => ref.read(tuyaAccountProvider);
 
   /// Takes the account's devices, and gives saved devices whose key
   /// changed (removed and set up again in Smart Life) the new one. Returns

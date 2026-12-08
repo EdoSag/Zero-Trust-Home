@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:zerotrust_home/app/auth_providers.dart';
+import 'package:zero_trust_core/zero_trust_core.dart';
+import 'package:zerotrust_home/app/app_gate.dart';
 import 'package:zerotrust_home/app/email_links.dart';
 
 void main() {
@@ -10,9 +10,10 @@ void main() {
   ProviderContainer container() {
     final c = ProviderContainer(
       overrides: [
-        authStateChangesProvider.overrideWith(
-          (ref) => const Stream<AuthState>.empty(),
+        ztSessionEventsProvider.overrideWith(
+          (ref) => const Stream<AccountSessionEvent>.empty(),
         ),
+        ztPasswordRecoveryProvider.overrideWith(HomePasswordRecovery.new),
       ],
     );
     addTearDown(c.dispose);
@@ -20,7 +21,7 @@ void main() {
   }
 
   test('no reset link: not in recovery', () {
-    expect(container().read(passwordRecoveryProvider), isFalse);
+    expect(container().read(ztPasswordRecoveryProvider), isFalse);
   });
 
   test('a reset link that signed in before the gate listened still opens '
@@ -28,11 +29,11 @@ void main() {
     // What the link handler sets once the link's sign-in succeeded.
     EmailLinks.recoveryPending = true;
     final c = container();
-    expect(c.read(passwordRecoveryProvider), isTrue);
-    c.read(passwordRecoveryProvider.notifier).done();
-    expect(c.read(passwordRecoveryProvider), isFalse);
+    expect(c.read(ztPasswordRecoveryProvider), isTrue);
+    c.read(ztPasswordRecoveryProvider.notifier).done();
+    expect(c.read(ztPasswordRecoveryProvider), isFalse);
     expect(EmailLinks.recoveryPending, isFalse);
     // A later start of the gate doesn't reopen it.
-    expect(container().read(passwordRecoveryProvider), isFalse);
+    expect(container().read(ztPasswordRecoveryProvider), isFalse);
   });
 }
