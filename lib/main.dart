@@ -23,7 +23,10 @@ Future<void> main() async {
   await ZtLanguageController.preload();
   runApp(
     ProviderScope(
-      overrides: [ztAppConfigProvider.overrideWithValue(homeAppConfig)],
+      overrides: [
+        ztAppConfigProvider.overrideWithValue(homeAppConfig),
+        ztPasswordRecoveryProvider.overrideWith(HomePasswordRecovery.new),
+      ],
       child: const ZeroTrustHomeApp(),
     ),
   );

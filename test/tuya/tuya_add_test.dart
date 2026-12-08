@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show User;
 import 'package:zero_trust_core/zero_trust_core.dart';
-import 'package:zerotrust_home/app/auth_providers.dart';
 import 'package:zerotrust_home/adapters/tuya/tuya_adapter.dart';
 import 'package:zerotrust_home/adapters/tuya/tuya_codec.dart';
 import 'package:zerotrust_home/adapters/tuya/tuya_link.dart';
@@ -108,7 +107,9 @@ Widget tuyaApp(
     adapters: [FakeAdapter(id: 'tuya')],
     locale: locale,
     overrides: [
-      currentUserProvider.overrideWith((ref) => ref.watch(signedIn)),
+      tuyaAccountProvider.overrideWith(
+        (ref) => ref.watch(signedIn)?.id ?? 'local',
+      ),
       tuyaAdapterProvider.overrideWithValue(pairing),
       tuyaShareProvider.overrideWithValue(TuyaShare(send: cloud.send)),
       tuyaFoundProvider.overrideWith(
