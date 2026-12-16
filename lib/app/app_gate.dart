@@ -8,7 +8,7 @@ import '../l10n/l10n.dart';
 import '../quick/quick_store.dart';
 import '../quick/quick_taps.dart';
 import '../ui/home_page.dart';
-import 'email_links.dart';
+import 'home_config.dart';
 
 /// The shared account gate ([ZtAccountGate]) around Home.
 ///
@@ -22,29 +22,17 @@ class AppGate extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) => ZtAccountGate(
-    emailRedirectTo: EmailLinks.confirmed,
-    passwordResetRedirectTo: EmailLinks.passwordReset,
-    // Signed out: nothing of the account stays for the controls panel.
-    onSignedOut: () => ref.read(quickClearsProvider.notifier).clear().ignore(),
-    home: (_) => const HomeShell(),
-  );
-}
-
-/// [PasswordRecovery] that also sees a reset link which signed in before
-/// anything listened: a link that starts the app can finish signing in
-/// first ([EmailLinks.recoveryPending]).
-class HomePasswordRecovery extends PasswordRecovery {
-  @override
-  bool build() {
-    final listening = super.build();
-    return listening || EmailLinks.recoveryPending;
-  }
-
-  @override
-  void done() {
-    EmailLinks.recoveryPending = false;
-    super.done();
-  }
+        emailRedirectTo: ZtEmailLinks.confirmed,
+        // https://zerotrust.bz/auth/home/ (the App Links address). A reset link
+        // that signed in before the gate listened still opens the reset screen:
+        // the core's ztPasswordRecoveryProvider sees it.
+        passwordResetRedirectTo:
+            ZtEmailLinks.passwordResetFor(homeAppConfig.appId),
+        // Signed out: nothing of the account stays for the controls panel.
+        onSignedOut: () =>
+            ref.read(quickClearsProvider.notifier).clear().ignore(),
+        home: (_) => const HomeShell(),
+      );
 }
 
 /// Home once unlocked: keeps sync running under the pages, and carries out
