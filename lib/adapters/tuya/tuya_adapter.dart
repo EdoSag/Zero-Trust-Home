@@ -390,6 +390,27 @@ class TuyaAdapter implements DeviceAdapter {
     if (address == null || dps == null) {
       throw StateError('${device.name} can\'t do ${command.capability.name}');
     }
+    // One device at a time: the outlets of a strip switched together (a
+    // scene, a quick tap) would otherwise each open a connection, and many
+    // devices take only one.
+    final before = _sending[address.deviceId];
+    final done = Completer<void>();
+    _sending[address.deviceId] = done.future;
+    try {
+      await before;
+      await _sendNow(address, dps);
+    } finally {
+      done.complete();
+      if (identical(_sending[address.deviceId], done.future)) {
+        _sending.remove(address.deviceId);
+      }
+    }
+  }
+
+  /// The last command waiting or under way for each Tuya device id.
+  final _sending = <String, Future<void>>{};
+
+  Future<void> _sendNow(TuyaAddress address, Map<String, dynamic> dps) async {
     final session = _sessions[address.deviceId];
     final link = session?.address._signature == address._signature
         ? session?.link

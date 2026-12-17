@@ -584,6 +584,26 @@ void main() {
       expect(strip.dps['1'], true);
     });
 
+    test('outlets switched together take turns on one device', () async {
+      final adapter = adapterFor(strip);
+      addTearDown(adapter.dispose);
+      final parts = await pairStrip(adapter);
+      final before = strip.connections;
+      await Future.wait([
+        adapter.send(parts[1], const DeviceCommand.turn(false)),
+        adapter.send(parts[2], const DeviceCommand.turn(true)),
+        adapter.send(parts[3], const DeviceCommand.turn(false)),
+        adapter.send(parts[5], const DeviceCommand.turn(false)),
+      ]);
+      expect(strip.dps['1'], false);
+      expect(strip.dps['2'], true);
+      expect(strip.dps['3'], false);
+      expect(strip.dps['7'], false);
+      expect(strip.dps['4'], true);
+      expect(strip.connections - before, 4);
+      expect(strip.mostAtOnce, 1);
+    });
+
     test('deleting one outlet keeps finding the others', () async {
       final adapter = adapterFor(strip);
       addTearDown(adapter.dispose);
