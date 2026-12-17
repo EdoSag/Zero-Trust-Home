@@ -64,6 +64,16 @@ class FakeTuyaDevice {
   final received = <int>[];
   var connections = 0;
 
+  /// The most connections that were mid-exchange at the same time: from
+  /// the session's start until the device answered a query or a command.
+  var mostAtOnce = 0;
+  final _busy = <Socket>{};
+
+  void _startExchange(Socket socket) {
+    _busy.add(socket);
+    if (_busy.length > mostAtOnce) mostAtOnce = _busy.length;
+  }
+
   String get host => _server.address.address;
   int get port => _server.port;
 
@@ -72,6 +82,9 @@ class FakeTuyaDevice {
   void _serve(Socket socket) {
     connections++;
     _clients.add(socket);
+    // A write to an app that has just hung up fails, as it would on a real
+    // network; the plug shrugs that off.
+    unawaited(socket.done.then((_) {}, onError: (_) {}));
     _keys[socket] = localKey;
     final reader = TuyaFrameReader();
     Uint8List? remoteNonce;
@@ -94,6 +107,7 @@ class FakeTuyaDevice {
           received.add(frame.command);
           switch (frame.command) {
             case TuyaCommand.sessionStart:
+              _startExchange(socket);
               localNonce = version == TuyaVersion.v34
                   ? tuyaEcbDecrypt(localKey, frame.payload)
                   : frame.payload;
@@ -141,6 +155,7 @@ class FakeTuyaDevice {
                 continue;
               }
               dps.addAll(wanted);
+              _busy.remove(socket);
               _send(socket, frame.command, const []);
               push(wanted);
             case TuyaCommand.heartbeat:
@@ -150,12 +165,19 @@ class FakeTuyaDevice {
           }
         }
       },
-      onDone: () => _clients.remove(socket),
-      onError: (_) => _clients.remove(socket),
+      onDone: () {
+        _clients.remove(socket);
+        _busy.remove(socket);
+      },
+      onError: (_) {
+        _clients.remove(socket);
+        _busy.remove(socket);
+      },
     );
   }
 
   void _answerQuery(Socket socket, int command) {
+    _busy.remove(socket);
     if (!acknowledgesQueries) {
       _sendJson(socket, command, {'dps': dps});
       return;

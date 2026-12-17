@@ -898,4 +898,33 @@ class AppL10nHe extends AppL10n {
 
   @override
   String get tuyaLinkTitleTag => 'ניסיוני';
+
+  @override
+  String tuyaOutletName(String name, int number) {
+    return '$name · שקע $number';
+  }
+
+  @override
+  String tuyaUsbName(String name) {
+    return '$name · USB';
+  }
+
+  @override
+  String tuyaStripAdded(String name, int count) {
+    return '$name נוסף ($count פריטים)';
+  }
+
+  @override
+  String get tuyaNotHeard =>
+      'עדיין לא נשמע ברשת ה-Wi-Fi. הקש כדי להזין את הכתובת שלו.';
+
+  @override
+  String get tuyaNothingHeard => 'עדיין לא נשמע אף מכשיר ברשת ה-Wi-Fi';
+
+  @override
+  String get tuyaNothingHeardHint =>
+      'יש נתבים שלא נותנים למכשירים לשמוע זה את זה, למשל ברשת אורחים או עם בידוד לקוחות. עדיין אפשר להוסיף מכשיר לפי כתובת ה-IP שלו, שמופיעה ברשימת המכשירים המחוברים בנתב.';
+
+  @override
+  String get tuyaVersionAuto => 'אוטומטי';
 }

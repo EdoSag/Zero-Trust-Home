@@ -528,5 +528,42 @@
     }
   },
   "tuyaLinkExperimental": "Experimental: Tuya may change or close this sign-in. Entering keys by hand keeps working.",
-  "tuyaLinkTitleTag": "Experimental"
+  "tuyaLinkTitleTag": "Experimental",
+  "tuyaOutletName": "{name} · outlet {number}",
+  "@tuyaOutletName": {
+    "description": "One outlet of a Tuya power strip, as its own tile.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "tuyaUsbName": "{name} · USB",
+  "@tuyaUsbName": {
+    "description": "The USB ports of a Tuya power strip, as one tile.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tuyaStripAdded": "{name} added ({count} tiles)",
+  "@tuyaStripAdded": {
+    "description": "A power strip became one tile per outlet, one for USB and one for its power.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "tuyaNotHeard": "Not heard on the Wi-Fi yet. Tap to enter its address.",
+  "tuyaNothingHeard": "Nothing heard on your Wi-Fi yet",
+  "tuyaNothingHeardHint": "Some routers keep devices from hearing each other, for example a guest network or client isolation. You can still add a device by its IP address, which your router's list of connected devices shows.",
+  "tuyaVersionAuto": "Automatic"
 }

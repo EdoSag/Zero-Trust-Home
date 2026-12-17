@@ -23,12 +23,17 @@ import '../support/fake_tuya_cloud.dart';
 /// would, or fails with [failure].
 class FakePairing extends TuyaAdapter {
   TuyaFailure? failure;
+
+  /// The only protocol the device speaks; the others go unanswered.
+  TuyaVersion? speaks;
+
+  /// Answers like a power strip with 4 outlets, USB and power metering.
+  bool strip = false;
   final asked =
       <({String ip, String deviceId, String key, TuyaVersion version})>[];
 
   @override
-  Future<HomeDevice> pair({
-    required String id,
+  Future<List<HomeDevice>> pair({
     required String homeId,
     required String? roomId,
     required String name,
@@ -36,27 +41,47 @@ class FakePairing extends TuyaAdapter {
     required String ip,
     required TuyaVersion version,
     required String localKey,
+    required String Function() newId,
+    TuyaPartNamer? partName,
   }) async {
     asked.add((ip: ip, deviceId: deviceId, key: localKey, version: version));
     if (failure != null) throw TuyaException(failure!);
-    final address = TuyaAddress(
-      deviceId: deviceId,
-      localKey: localKey,
-      ip: ip,
-      version: version,
-      onOffDp: '1',
-      powerDp: '19',
-    );
-    return HomeDevice(
-      id: id,
-      homeId: homeId,
-      roomId: roomId,
-      name: name,
-      type: DeviceType.plug,
-      adapter: TuyaAdapter.adapterId,
-      address: address.toJson(),
-      capabilities: address.capabilities,
-    );
+    if (speaks != null && version != speaks) {
+      throw const TuyaException(TuyaFailure.unreachable);
+    }
+    final dps = strip
+        ? <String, dynamic>{
+            '1': true,
+            '2': true,
+            '3': false,
+            '4': true,
+            '7': false,
+            '19': 120,
+          }
+        : <String, dynamic>{'1': true, '19': 120};
+    return [
+      for (final p in tuyaParts(dps))
+        () {
+          final address = TuyaAddress(
+            deviceId: deviceId,
+            localKey: localKey,
+            ip: ip,
+            version: version,
+            onOffDp: p.onOff,
+            powerDp: p.power,
+          );
+          return HomeDevice(
+            id: newId(),
+            homeId: homeId,
+            roomId: roomId,
+            name: partName?.call(name, p.part, p.number) ?? name,
+            type: p.type,
+            adapter: TuyaAdapter.adapterId,
+            address: address.toJson(),
+            capabilities: address.capabilities,
+          );
+        }(),
+    ];
   }
 }
 
@@ -416,6 +441,45 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a power strip becomes a tile per outlet, USB and power', (
+    tester,
+  ) async {
+    phone(tester);
+    await tester.pumpWidget(tuyaApp(const HomePage()));
+    await settle(tester);
+    pairing.strip = true;
+    await tester.tap(find.text('Add a device').first);
+    await settle(tester);
+    await tester.scrollUntilVisible(find.text('Tuya / Smart Life'), 200);
+    await tester.tap(find.text('Tuya / Smart Life'));
+    await settle(tester);
+    await tester.tap(find.text('Device at 192.168.1.50'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextFormField).first, 'Desk strip');
+    await tester.enterText(find.byType(TextFormField).last, '0123456789abcdef');
+    await tester.tap(find.text('Connect'));
+    await settle(tester);
+
+    final saved = repo.devices;
+    expect(saved.map((d) => d.name), [
+      'Desk strip',
+      'Desk strip · outlet 1',
+      'Desk strip · outlet 2',
+      'Desk strip · outlet 3',
+      'Desk strip · outlet 4',
+      'Desk strip · USB',
+    ]);
+    // One saved device per tile, each with its own id, all one strip.
+    expect(saved.map((d) => d.id).toSet(), hasLength(6));
+    expect(saved.map((d) => d.address['deviceId']).toSet(), {kettle.deviceId});
+    expect(saved.first.capabilities, {Capability.power});
+    expect(saved[2].capabilities, {Capability.onOff});
+    expect(TuyaAddress.parse(saved[2].address)!.onOffDp, '2');
+    expect(TuyaAddress.parse(saved.last.address)!.onOffDp, '7');
+    expect(find.text('Desk strip added (6 tiles)'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a wrong key and a silent device get their own message', (
     tester,
   ) async {
@@ -470,6 +534,98 @@ void main() {
     expect(pairing.asked.single.deviceId, 'abc123');
     expect(repo.devices.single.name, 'Smart plug');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a linked device that isn\'t heard is added by its address', (
+    tester,
+  ) async {
+    phone(tester);
+    await tester.pumpWidget(tuyaApp(const TuyaAddPage(), found: const []));
+    await settle(tester);
+    await startLink(tester);
+    cloud.approved = true;
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+
+    // The plug is listed though nothing was heard; the door sensor sits
+    // behind a hub and isn't.
+    expect(find.text('Kettle'), findsOneWidget);
+    expect(
+      find.text('Not heard on the Wi-Fi yet. Tap to enter its address.'),
+      findsOneWidget,
+    );
+    expect(find.text('Door sensor'), findsNothing);
+
+    await tester.tap(find.text('Kettle'));
+    await settle(tester);
+    expect(find.byType(TuyaPairPage), findsOneWidget);
+    expect(find.text(kettle.deviceId), findsOneWidget);
+    expect(find.text('Automatic'), findsOneWidget);
+
+    pairing.speaks = TuyaVersion.v34;
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'IP address'),
+      '192.168.1.77',
+    );
+    await tester.ensureVisible(find.text('Connect'));
+    await tester.tap(find.text('Connect'));
+    await settle(tester);
+    expect(pairing.asked.map((a) => a.version), [
+      TuyaVersion.v35,
+      TuyaVersion.v34,
+    ]);
+    expect(pairing.asked.last.key, 'abcdefghijklmnop');
+    expect(pairing.asked.last.ip, '192.168.1.77');
+    final saved = repo.devices.single;
+    expect(saved.name, 'Kettle');
+    expect(saved.address['version'], '3.4');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a device that answers on no version is reported once', (
+    tester,
+  ) async {
+    phone(tester);
+    await tester.pumpWidget(tuyaApp(const TuyaPairPage()));
+    await settle(tester);
+    pairing.failure = TuyaFailure.unreachable;
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'IP address'),
+      '10.0.0.8',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Device ID'),
+      'abc123',
+    );
+    await tester.enterText(find.byType(TextFormField).last, '0123456789abcdef');
+    await tester.ensureVisible(find.text('Connect'));
+    await tester.tap(find.text('Connect'));
+    await settle(tester);
+    expect(pairing.asked, hasLength(3));
+    expect(find.textContaining('No answer from 10.0.0.8'), findsOneWidget);
+    expect(repo.devices, isEmpty);
+  });
+
+  testWidgets('with nothing heard, the search says what may be in the way', (
+    tester,
+  ) async {
+    phone(tester);
+    await tester.pumpWidget(tuyaApp(const TuyaAddPage(), found: const []));
+    await settle(tester);
+    expect(find.text('Looking for devices on your Wi-Fi…'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 16));
+    expect(find.text('Nothing heard on your Wi-Fi yet'), findsOneWidget);
+    expect(find.textContaining('client isolation'), findsOneWidget);
+  });
+
+  testWidgets('the search keeps its usual words once something is heard', (
+    tester,
+  ) async {
+    phone(tester);
+    await tester.pumpWidget(tuyaApp(const TuyaAddPage()));
+    await settle(tester);
+    await tester.pump(const Duration(seconds: 16));
+    expect(find.text('Looking for devices on your Wi-Fi…'), findsOneWidget);
   });
 
   testWidgets('the key help shows the Device ID to look up', (tester) async {
