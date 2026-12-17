@@ -561,5 +561,9 @@
         "type": "int"
       }
     }
-  }
+  },
+  "tuyaNotHeard": "Not heard on the Wi-Fi yet. Tap to enter its address.",
+  "tuyaNothingHeard": "Nothing heard on your Wi-Fi yet",
+  "tuyaNothingHeardHint": "Some routers keep devices from hearing each other, for example a guest network or client isolation. You can still add a device by its IP address, which your router's list of connected devices shows.",
+  "tuyaVersionAuto": "Automatic"
 }

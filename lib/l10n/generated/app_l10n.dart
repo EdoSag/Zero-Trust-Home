@@ -1536,6 +1536,30 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'{name} added ({count} tiles)'**
   String tuyaStripAdded(String name, int count);
+
+  /// No description provided for @tuyaNotHeard.
+  ///
+  /// In en, this message translates to:
+  /// **'Not heard on the Wi-Fi yet. Tap to enter its address.'**
+  String get tuyaNotHeard;
+
+  /// No description provided for @tuyaNothingHeard.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing heard on your Wi-Fi yet'**
+  String get tuyaNothingHeard;
+
+  /// No description provided for @tuyaNothingHeardHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Some routers keep devices from hearing each other, for example a guest network or client isolation. You can still add a device by its IP address, which your router\'s list of connected devices shows.'**
+  String get tuyaNothingHeardHint;
+
+  /// No description provided for @tuyaVersionAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get tuyaVersionAuto;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

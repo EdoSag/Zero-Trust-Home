@@ -915,4 +915,18 @@ class AppL10nEn extends AppL10n {
   String tuyaStripAdded(String name, int count) {
     return '$name added ($count tiles)';
   }
+
+  @override
+  String get tuyaNotHeard =>
+      'Not heard on the Wi-Fi yet. Tap to enter its address.';
+
+  @override
+  String get tuyaNothingHeard => 'Nothing heard on your Wi-Fi yet';
+
+  @override
+  String get tuyaNothingHeardHint =>
+      'Some routers keep devices from hearing each other, for example a guest network or client isolation. You can still add a device by its IP address, which your router\'s list of connected devices shows.';
+
+  @override
+  String get tuyaVersionAuto => 'Automatic';
 }

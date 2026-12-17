@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +10,7 @@ import '../adapters/tuya/tuya_link.dart';
 import '../adapters/tuya/tuya_providers.dart';
 import '../adapters/tuya/tuya_share.dart';
 import '../data/home_store.dart';
+import '../model/device.dart';
 import '../l10n/l10n.dart';
 import 'common.dart';
 import 'tuya_link_page.dart';
@@ -21,7 +24,6 @@ class TuyaAddPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
-    final text = Theme.of(context).textTheme;
     final found =
         (ref.watch(tuyaFoundProvider).value ?? const {}).values.toList()
           ..sort((a, b) => a.ip.compareTo(b.ip));
@@ -31,12 +33,28 @@ class TuyaAddPage extends ConsumerWidget {
     };
 
     final keys = ref.watch(tuyaKeysProvider);
+    final heard = {for (final d in found) d.deviceId};
+    // Linked devices the phone hasn't heard: still listed, so the key and
+    // the ID are ready and only the address is left to type. Devices behind
+    // a hub aren't on the Wi-Fi themselves.
+    final notHeard =
+        keys.values
+            .where(
+              (d) =>
+                  !d.sub &&
+                  !heard.contains(d.deviceId) &&
+                  !added.contains(d.deviceId),
+            )
+            .toList()
+          ..sort((a, b) => a.name.compareTo(b.name));
 
-    void open(TuyaAnnouncement? device) {
+    void open(TuyaAnnouncement? device, {TuyaSharedDevice? linked}) {
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) =>
-              TuyaPairPage(found: device, linked: keys[device?.deviceId]),
+          builder: (_) => TuyaPairPage(
+            found: device,
+            linked: linked ?? keys[device?.deviceId],
+          ),
         ),
       );
     }
@@ -68,17 +86,17 @@ class TuyaAddPage extends ConsumerWidget {
               added: added.contains(device.deviceId),
               onTap: () => open(device),
             ),
-          ListTile(
-            leading: const SizedBox.square(
-              dimension: 24,
-              child: Padding(
-                padding: EdgeInsets.all(2),
-                child: CircularProgressIndicator(strokeWidth: 2),
+          for (final device in notHeard)
+            ListTile(
+              leading: const Icon(Icons.power_outlined),
+              title: Text(
+                device.name.isEmpty ? l.tuyaDefaultName : device.name,
               ),
+              subtitle: Text(l.tuyaNotHeard),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => open(null, linked: device),
             ),
-            title: Text(l.tuyaSearching),
-            subtitle: Text(l.tuyaSearchHint, style: text.bodySmall),
-          ),
+          _SearchingRow(heardAny: found.isNotEmpty),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.edit_outlined),
@@ -87,6 +105,58 @@ class TuyaAddPage extends ConsumerWidget {
             onTap: () => open(null),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// "Looking for devices", and after a while with nothing heard, what may
+/// be in the way and that the address can be entered by hand.
+class _SearchingRow extends StatefulWidget {
+  const _SearchingRow({required this.heardAny});
+  final bool heardAny;
+
+  /// How long before the hint says that nothing was heard.
+  static const patience = Duration(seconds: 15);
+
+  @override
+  State<_SearchingRow> createState() => _SearchingRowState();
+}
+
+class _SearchingRowState extends State<_SearchingRow> {
+  Timer? _timer;
+  var _waited = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(_SearchingRow.patience, () {
+      if (mounted) setState(() => _waited = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final quiet = _waited && !widget.heardAny;
+    return ListTile(
+      leading: const SizedBox.square(
+        dimension: 24,
+        child: Padding(
+          padding: EdgeInsets.all(2),
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      ),
+      title: Text(quiet ? l.tuyaNothingHeard : l.tuyaSearching),
+      subtitle: Text(
+        quiet ? l.tuyaNothingHeardHint : l.tuyaSearchHint,
+        style: Theme.of(context).textTheme.bodySmall,
       ),
     );
   }
@@ -155,7 +225,9 @@ class _TuyaPairPageState extends ConsumerState<TuyaPairPage> {
   final _ip = TextEditingController();
   final _deviceId = TextEditingController();
   final _key = TextEditingController();
-  var _version = TuyaVersion.v34;
+
+  /// Null: try 3.5, 3.4 and 3.3 in turn.
+  TuyaVersion? _version;
   String? _roomId;
   var _showKey = false;
   var _busy = false;
@@ -169,10 +241,11 @@ class _TuyaPairPageState extends ConsumerState<TuyaPairPage> {
     if (found != null) {
       _ip.text = found.ip;
       _deviceId.text = found.deviceId;
-      _version = found.version ?? _version;
+      _version = found.version;
     }
     final linked = widget.linked;
     if (linked != null) {
+      if (_deviceId.text.isEmpty) _deviceId.text = linked.deviceId;
       _key.text = linked.localKey;
       if (linked.name.isNotEmpty) {
         _name.text = linked.name;
@@ -211,15 +284,22 @@ class _TuyaPairPageState extends ConsumerState<TuyaPairPage> {
     final ip = _ip.text.trim();
     final name = _name.text.trim();
     try {
-      final devices = await ref
-          .read(tuyaAdapterProvider)
-          .pair(
+      final adapter = ref.read(tuyaAdapterProvider);
+      final versions = switch (_version) {
+        final v? => [v],
+        null => const [TuyaVersion.v35, TuyaVersion.v34, TuyaVersion.v33],
+      };
+      List<HomeDevice>? devices;
+      TuyaException? failure;
+      for (final version in versions) {
+        try {
+          devices = await adapter.pair(
             homeId: home.id,
             roomId: _roomId,
             name: name,
             deviceId: _deviceId.text.trim(),
             ip: ip,
-            version: _version,
+            version: version,
             localKey: _key.text,
             newId: HomeRepository.newId,
             partName: (name, part, number) => switch (part) {
@@ -228,6 +308,14 @@ class _TuyaPairPageState extends ConsumerState<TuyaPairPage> {
               TuyaPart.usb => l.tuyaUsbName(name),
             },
           );
+          break;
+        } on TuyaException catch (e) {
+          // A device on another version can look like a wrong key or like
+          // silence; a refused key says the most, so it's the one reported.
+          if (failure?.failure != TuyaFailure.keyRejected) failure = e;
+        }
+      }
+      if (devices == null) throw failure!;
       final repository = ref.read(homeRepositoryProvider);
       for (final device in devices) {
         await repository.saveDevice(device);
@@ -313,14 +401,15 @@ class _TuyaPairPageState extends ConsumerState<TuyaPairPage> {
                 validator: required,
               ),
               const SizedBox(height: 12),
-              DropdownButtonFormField<TuyaVersion>(
+              DropdownButtonFormField<TuyaVersion?>(
                 initialValue: _version,
                 decoration: InputDecoration(labelText: l.tuyaVersion),
                 items: [
+                  DropdownMenuItem(value: null, child: Text(l.tuyaVersionAuto)),
                   for (final v in TuyaVersion.values)
                     DropdownMenuItem(value: v, child: Text(v.text)),
                 ],
-                onChanged: (v) => _version = v ?? _version,
+                onChanged: (v) => _version = v,
               ),
               const SizedBox(height: 12),
             ],
