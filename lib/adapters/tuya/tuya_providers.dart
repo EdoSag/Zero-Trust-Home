@@ -20,13 +20,26 @@ final tuyaAdapterProvider = Provider<TuyaAdapter>((ref) {
       onStart: () => _network.invokeMethod<void>('acquireMulticastLock'),
       onStop: () => _network.invokeMethod<void>('releaseMulticastLock'),
     ),
-    // The router gave the device another address: save it, so the other
-    // phones of the account find it too.
+    // The router gave the device another address: save it on every tile of
+    // the device (a power strip has several), so the other phones of the
+    // account find it too.
     onMoved: (device, ip) {
-      ref
-          .read(homeRepositoryProvider)
-          .saveDevice(device.copyWith(address: {...device.address, 'ip': ip}))
-          .ignore();
+      final tuyaId = device.address['deviceId'];
+      final all = ref.read(devicesProvider).value ?? const <HomeDevice>[];
+      final parts = [
+        for (final d in all)
+          if (d.adapter == TuyaAdapter.adapterId &&
+              d.address['deviceId'] == tuyaId &&
+              d.address['ip'] != ip)
+            d,
+      ];
+      final known = all.any((d) => d.address['deviceId'] == tuyaId);
+      final repository = ref.read(homeRepositoryProvider);
+      for (final d in known ? parts : [device]) {
+        repository
+            .saveDevice(d.copyWith(address: {...d.address, 'ip': ip}))
+            .ignore();
+      }
     },
   );
   ref.onDispose(adapter.dispose);

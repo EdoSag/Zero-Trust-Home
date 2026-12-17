@@ -211,10 +211,9 @@ class _TuyaPairPageState extends ConsumerState<TuyaPairPage> {
     final ip = _ip.text.trim();
     final name = _name.text.trim();
     try {
-      final device = await ref
+      final devices = await ref
           .read(tuyaAdapterProvider)
           .pair(
-            id: HomeRepository.newId(),
             homeId: home.id,
             roomId: _roomId,
             name: name,
@@ -222,10 +221,24 @@ class _TuyaPairPageState extends ConsumerState<TuyaPairPage> {
             ip: ip,
             version: _version,
             localKey: _key.text,
+            newId: HomeRepository.newId,
+            partName: (name, part, number) => switch (part) {
+              TuyaPart.whole => name,
+              TuyaPart.outlet => l.tuyaOutletName(name, number),
+              TuyaPart.usb => l.tuyaUsbName(name),
+            },
           );
-      await ref.read(homeRepositoryProvider).saveDevice(device);
+      final repository = ref.read(homeRepositoryProvider);
+      for (final device in devices) {
+        await repository.saveDevice(device);
+      }
       if (!mounted) return;
-      showSnack(context, l.deviceAdded(name));
+      showSnack(
+        context,
+        devices.length > 1
+            ? l.tuyaStripAdded(name, devices.length)
+            : l.deviceAdded(name),
+      );
       // Back to where "Add a device" was opened from: past this page, the
       // list of found devices and the list of ways to connect.
       var pages = 0;

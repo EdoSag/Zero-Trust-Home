@@ -208,6 +208,62 @@ void main() {
       expect((p.type, p.onOff, p.brightness), (DeviceType.light, '20', '22'));
     });
 
+    test('a power strip: outlets, USB and its total power', () {
+      final parts = tuyaParts({
+        '1': true,
+        '2': false,
+        '3': true,
+        '4': true,
+        '7': false,
+        '9': 0,
+        '17': 0,
+        '18': 52,
+        '19': 123,
+        '20': 2301,
+      });
+      expect(
+        [for (final p in parts) (p.part, p.number, p.onOff, p.power)],
+        [
+          (TuyaPart.whole, 1, null, '19'),
+          (TuyaPart.outlet, 1, '1', null),
+          (TuyaPart.outlet, 2, '2', null),
+          (TuyaPart.outlet, 3, '3', null),
+          (TuyaPart.outlet, 4, '4', null),
+          (TuyaPart.usb, 1, '7', null),
+        ],
+      );
+    });
+
+    test('a strip with outlet 5 never reads it as power', () {
+      final parts = tuyaParts({
+        '1': true,
+        '2': true,
+        '3': true,
+        '4': true,
+        '5': false,
+        '6': 2301,
+      });
+      expect(parts.every((p) => p.power == null), isTrue);
+      expect(parts.map((p) => p.onOff), ['1', '2', '3', '4', '5']);
+    });
+
+    test('a strip that measures nothing has no power tile', () {
+      final parts = tuyaParts({'1': true, '2': true, '3': false});
+      expect(parts.map((p) => p.part), everyElement(TuyaPart.outlet));
+    });
+
+    test('a single plug or a light stays one tile', () {
+      expect(tuyaParts({'1': true, '9': 0, '19': 5, '41': false}).single, (
+        part: TuyaPart.whole,
+        number: 1,
+        type: DeviceType.plug,
+        onOff: '1',
+        power: '19',
+        brightness: null,
+      ));
+      expect(tuyaParts({'20': true, '22': 505}).single.type, DeviceType.light);
+    });
+
     test('something unknown is added without controls', () {
       final p = tuyaProfile({'101': 'abc'});
       expect((p.type, p.onOff), (DeviceType.other, null));
@@ -227,8 +283,7 @@ void main() {
     Future<HomeDevice> pair(
       TuyaAdapter adapter, {
       String key = '0123456789abcdef',
-    }) => adapter.pair(
-      id: 'd1',
+    }) async => (await adapter.pair(
       homeId: 'h1',
       roomId: 'r1',
       name: 'Kettle',
@@ -236,7 +291,8 @@ void main() {
       ip: '192.168.1.50',
       version: device.version,
       localKey: key,
-    );
+      newId: () => 'd1',
+    )).single;
 
     test('pairing reads what the plug can do', () async {
       final adapter = adapterFor(device);
@@ -407,6 +463,151 @@ void main() {
         expect(device.dps['1'], false);
         expect(hosts, ['192.168.1.77', '192.168.1.50']);
       });
+    });
+  });
+
+  group('a power strip', () {
+    late FakeTuyaDevice strip;
+    setUp(
+      () async => strip = await FakeTuyaDevice.start(
+        version: TuyaVersion.v35,
+        dps: {
+          '1': true,
+          '2': false,
+          '3': true,
+          '4': true,
+          '7': true,
+          '19': 450,
+        },
+      ),
+    );
+    tearDown(() => strip.stop());
+
+    Future<List<HomeDevice>> pairStrip(TuyaAdapter adapter) {
+      var n = 0;
+      return adapter.pair(
+        homeId: 'h1',
+        roomId: null,
+        name: 'Strip',
+        deviceId: strip.deviceId,
+        ip: '192.168.1.40',
+        version: strip.version,
+        localKey: '0123456789abcdef',
+        newId: () => 's${n++}',
+      );
+    }
+
+    test('pairs as one tile per part', () async {
+      final adapter = adapterFor(strip);
+      addTearDown(adapter.dispose);
+      final parts = await pairStrip(adapter);
+      expect(parts.map((d) => d.name), [
+        'Strip',
+        'Strip 1',
+        'Strip 2',
+        'Strip 3',
+        'Strip 4',
+        'Strip USB',
+      ]);
+      expect(parts.map((d) => d.id), ['s0', 's1', 's2', 's3', 's4', 's5']);
+      expect(parts.first.capabilities, {Capability.power});
+      for (final outlet in parts.skip(1)) {
+        expect(outlet.capabilities, {Capability.onOff});
+        expect(outlet.type, DeviceType.plug);
+      }
+    });
+
+    test(
+      'its tiles share one connection and switch only their outlet',
+      () async {
+        final adapter = adapterFor(strip);
+        addTearDown(adapter.dispose);
+        final parts = await pairStrip(adapter);
+        final whole = parts[0], two = parts[2], usb = parts[5];
+        final connectionsWhilePairing = strip.connections;
+
+        final wholeStates = <DeviceState>[];
+        final twoStates = <DeviceState>[];
+        final usbStates = <DeviceState>[];
+        final subs = [
+          adapter.watch(whole).listen(wholeStates.add),
+          adapter.watch(two).listen(twoStates.add),
+          adapter.watch(usb).listen(usbStates.add),
+        ];
+        addTearDown(() async {
+          for (final s in subs) {
+            await s.cancel();
+          }
+        });
+
+        await eventually(
+          () =>
+              wholeStates.isNotEmpty &&
+              wholeStates.last.reachable &&
+              twoStates.isNotEmpty &&
+              twoStates.last.reachable &&
+              usbStates.isNotEmpty &&
+              usbStates.last.reachable,
+        );
+        expect(strip.connections - connectionsWhilePairing, 1);
+        expect(wholeStates.last.number(Capability.power), 45);
+        expect(wholeStates.last.on, isNull);
+        expect(twoStates.last.on, false);
+        expect(twoStates.last.number(Capability.power), isNull);
+        expect(usbStates.last.on, true);
+
+        await adapter.send(two, const DeviceCommand.turn(true));
+        await eventually(() => twoStates.last.on == true);
+        expect(strip.dps['2'], true);
+        expect(strip.dps['1'], true);
+        expect(strip.dps['3'], true);
+        expect(usbStates.last.on, true);
+
+        await adapter.send(usb, const DeviceCommand.turn(false));
+        await eventually(() => usbStates.last.on == false);
+        expect(strip.dps['7'], false);
+        // Still the one connection.
+        expect(strip.connections - connectionsWhilePairing, 1);
+        await expectLater(
+          adapter.send(whole, const DeviceCommand.turn(false)),
+          throwsStateError,
+        );
+      },
+    );
+
+    test('a tile nobody watches still switches its outlet', () async {
+      final adapter = adapterFor(strip);
+      addTearDown(adapter.dispose);
+      final parts = await pairStrip(adapter);
+      await adapter.send(parts[4], const DeviceCommand.turn(false));
+      expect(strip.dps['4'], false);
+      expect(strip.dps['1'], true);
+    });
+
+    test('deleting one outlet keeps finding the others', () async {
+      final adapter = adapterFor(strip);
+      addTearDown(adapter.dispose);
+      final parts = await pairStrip(adapter);
+      adapter.discovery.handle(
+        tuyaPack6699(
+          sequence: 0,
+          command: 19,
+          returnCode: 0,
+          payload: utf8.encode(
+            jsonEncode({
+              'ip': '192.168.1.41',
+              'gwId': strip.deviceId,
+              'version': '3.5',
+            }),
+          ),
+          key: tuyaBroadcastKey,
+        ),
+      );
+      expect(adapter.discovery.found, contains(strip.deviceId));
+      await adapter.forget(parts[1], others: parts.skip(2).toList());
+      expect(adapter.discovery.found, contains(strip.deviceId));
+      await adapter.forget(parts.last, others: const []);
+      expect(adapter.discovery.found, isNot(contains(strip.deviceId)));
     });
   });
 

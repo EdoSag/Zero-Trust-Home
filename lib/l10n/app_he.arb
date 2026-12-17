@@ -236,5 +236,8 @@
   "tuyaLinkErrRefused": "Tuya דחתה את הבקשה. {detail}",
   "tuyaFoundLinked": "בכתובת {ip} · המפתח מוכן",
   "tuyaLinkExperimental": "ניסיוני: Tuya עשויה לשנות או לסגור את הכניסה הזאת. הזנת מפתחות ידנית תמשיך לעבוד.",
-  "tuyaLinkTitleTag": "ניסיוני"
+  "tuyaLinkTitleTag": "ניסיוני",
+  "tuyaOutletName": "{name} · שקע {number}",
+  "tuyaUsbName": "{name} · USB",
+  "tuyaStripAdded": "{name} נוסף ({count} פריטים)"
 }

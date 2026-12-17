@@ -23,12 +23,14 @@ import '../support/fake_tuya_cloud.dart';
 /// would, or fails with [failure].
 class FakePairing extends TuyaAdapter {
   TuyaFailure? failure;
+
+  /// Answers like a power strip with 4 outlets, USB and power metering.
+  bool strip = false;
   final asked =
       <({String ip, String deviceId, String key, TuyaVersion version})>[];
 
   @override
-  Future<HomeDevice> pair({
-    required String id,
+  Future<List<HomeDevice>> pair({
     required String homeId,
     required String? roomId,
     required String name,
@@ -36,27 +38,44 @@ class FakePairing extends TuyaAdapter {
     required String ip,
     required TuyaVersion version,
     required String localKey,
+    required String Function() newId,
+    TuyaPartNamer? partName,
   }) async {
     asked.add((ip: ip, deviceId: deviceId, key: localKey, version: version));
     if (failure != null) throw TuyaException(failure!);
-    final address = TuyaAddress(
-      deviceId: deviceId,
-      localKey: localKey,
-      ip: ip,
-      version: version,
-      onOffDp: '1',
-      powerDp: '19',
-    );
-    return HomeDevice(
-      id: id,
-      homeId: homeId,
-      roomId: roomId,
-      name: name,
-      type: DeviceType.plug,
-      adapter: TuyaAdapter.adapterId,
-      address: address.toJson(),
-      capabilities: address.capabilities,
-    );
+    final dps = strip
+        ? <String, dynamic>{
+            '1': true,
+            '2': true,
+            '3': false,
+            '4': true,
+            '7': false,
+            '19': 120,
+          }
+        : <String, dynamic>{'1': true, '19': 120};
+    return [
+      for (final p in tuyaParts(dps))
+        () {
+          final address = TuyaAddress(
+            deviceId: deviceId,
+            localKey: localKey,
+            ip: ip,
+            version: version,
+            onOffDp: p.onOff,
+            powerDp: p.power,
+          );
+          return HomeDevice(
+            id: newId(),
+            homeId: homeId,
+            roomId: roomId,
+            name: partName?.call(name, p.part, p.number) ?? name,
+            type: p.type,
+            adapter: TuyaAdapter.adapterId,
+            address: address.toJson(),
+            capabilities: address.capabilities,
+          );
+        }(),
+    ];
   }
 }
 
@@ -413,6 +432,45 @@ void main() {
     expect(find.byType(AddDevicePage), findsNothing);
     expect(find.text('Kettle added'), findsOneWidget);
     expect(find.text('Kettle'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a power strip becomes a tile per outlet, USB and power', (
+    tester,
+  ) async {
+    phone(tester);
+    await tester.pumpWidget(tuyaApp(const HomePage()));
+    await settle(tester);
+    pairing.strip = true;
+    await tester.tap(find.text('Add a device').first);
+    await settle(tester);
+    await tester.scrollUntilVisible(find.text('Tuya / Smart Life'), 200);
+    await tester.tap(find.text('Tuya / Smart Life'));
+    await settle(tester);
+    await tester.tap(find.text('Device at 192.168.1.50'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextFormField).first, 'Desk strip');
+    await tester.enterText(find.byType(TextFormField).last, '0123456789abcdef');
+    await tester.tap(find.text('Connect'));
+    await settle(tester);
+
+    final saved = repo.devices;
+    expect(saved.map((d) => d.name), [
+      'Desk strip',
+      'Desk strip · outlet 1',
+      'Desk strip · outlet 2',
+      'Desk strip · outlet 3',
+      'Desk strip · outlet 4',
+      'Desk strip · USB',
+    ]);
+    // One saved device per tile, each with its own id, all one strip.
+    expect(saved.map((d) => d.id).toSet(), hasLength(6));
+    expect(saved.map((d) => d.address['deviceId']).toSet(), {kettle.deviceId});
+    expect(saved.first.capabilities, {Capability.power});
+    expect(saved[2].capabilities, {Capability.onOff});
+    expect(TuyaAddress.parse(saved[2].address)!.onOffDp, '2');
+    expect(TuyaAddress.parse(saved.last.address)!.onOffDp, '7');
+    expect(find.text('Desk strip added (6 tiles)'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

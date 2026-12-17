@@ -1518,6 +1518,24 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Experimental'**
   String get tuyaLinkTitleTag;
+
+  /// One outlet of a Tuya power strip, as its own tile.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · outlet {number}'**
+  String tuyaOutletName(String name, int number);
+
+  /// The USB ports of a Tuya power strip, as one tile.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · USB'**
+  String tuyaUsbName(String name);
+
+  /// A power strip became one tile per outlet, one for USB and one for its power.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} added ({count} tiles)'**
+  String tuyaStripAdded(String name, int count);
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

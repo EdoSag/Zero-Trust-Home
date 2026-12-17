@@ -528,5 +528,38 @@
     }
   },
   "tuyaLinkExperimental": "Experimental: Tuya may change or close this sign-in. Entering keys by hand keeps working.",
-  "tuyaLinkTitleTag": "Experimental"
+  "tuyaLinkTitleTag": "Experimental",
+  "tuyaOutletName": "{name} · outlet {number}",
+  "@tuyaOutletName": {
+    "description": "One outlet of a Tuya power strip, as its own tile.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "tuyaUsbName": "{name} · USB",
+  "@tuyaUsbName": {
+    "description": "The USB ports of a Tuya power strip, as one tile.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "tuyaStripAdded": "{name} added ({count} tiles)",
+  "@tuyaStripAdded": {
+    "description": "A power strip became one tile per outlet, one for USB and one for its power.",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

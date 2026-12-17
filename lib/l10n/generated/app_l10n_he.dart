@@ -898,4 +898,19 @@ class AppL10nHe extends AppL10n {
 
   @override
   String get tuyaLinkTitleTag => 'ניסיוני';
+
+  @override
+  String tuyaOutletName(String name, int number) {
+    return '$name · שקע $number';
+  }
+
+  @override
+  String tuyaUsbName(String name) {
+    return '$name · USB';
+  }
+
+  @override
+  String tuyaStripAdded(String name, int count) {
+    return '$name נוסף ($count פריטים)';
+  }
 }
