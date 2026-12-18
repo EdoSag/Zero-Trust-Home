@@ -915,8 +915,17 @@ class AppL10nHe extends AppL10n {
   }
 
   @override
-  String get tuyaNotHeard =>
-      'עדיין לא נשמע ברשת ה-Wi-Fi. הקש כדי להזין את הכתובת שלו.';
+  String get tuyaNotHeard => 'הכתובת שלו לא נמצאה. הקש כדי להזין אותה.';
+
+  @override
+  String get tuyaLocating => 'מחפש את הכתובת שלו ברשת ה-Wi-Fi…';
+
+  @override
+  String get tuyaLocateAgain => 'לחפש שוב את הכתובות שלהם';
+
+  @override
+  String get tuyaVpnHint =>
+      'VPN פועל בטלפון הזה, והוא עלול למנוע מ-ZT Home לגשת לרשת הביתית. כבה אותו, או אפשר בו גישה לרשת המקומית, ואז חפש שוב.';
 
   @override
   String get tuyaNothingHeard => 'עדיין לא נשמע אף מכשיר ברשת ה-Wi-Fi';

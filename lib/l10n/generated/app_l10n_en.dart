@@ -917,8 +917,17 @@ class AppL10nEn extends AppL10n {
   }
 
   @override
-  String get tuyaNotHeard =>
-      'Not heard on the Wi-Fi yet. Tap to enter its address.';
+  String get tuyaNotHeard => 'Its address wasn\'t found. Tap to enter it.';
+
+  @override
+  String get tuyaLocating => 'Looking for its address on your Wi-Fi…';
+
+  @override
+  String get tuyaLocateAgain => 'Look for their addresses again';
+
+  @override
+  String get tuyaVpnHint =>
+      'A VPN is on in this phone, and it may keep ZT Home from your home network. Turn it off, or allow local network access in it, then look again.';
 
   @override
   String get tuyaNothingHeard => 'Nothing heard on your Wi-Fi yet';

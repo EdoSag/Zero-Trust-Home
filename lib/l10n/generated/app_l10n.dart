@@ -1540,8 +1540,26 @@ abstract class AppL10n {
   /// No description provided for @tuyaNotHeard.
   ///
   /// In en, this message translates to:
-  /// **'Not heard on the Wi-Fi yet. Tap to enter its address.'**
+  /// **'Its address wasn\'t found. Tap to enter it.'**
   String get tuyaNotHeard;
+
+  /// No description provided for @tuyaLocating.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking for its address on your Wi-Fi…'**
+  String get tuyaLocating;
+
+  /// No description provided for @tuyaLocateAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Look for their addresses again'**
+  String get tuyaLocateAgain;
+
+  /// No description provided for @tuyaVpnHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A VPN is on in this phone, and it may keep ZT Home from your home network. Turn it off, or allow local network access in it, then look again.'**
+  String get tuyaVpnHint;
 
   /// No description provided for @tuyaNothingHeard.
   ///
