@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show User;
 import 'package:zero_trust_core/zero_trust_core.dart';
 import 'package:zerotrust_home/adapters/tuya/tuya_adapter.dart';
 import 'package:zerotrust_home/adapters/tuya/tuya_codec.dart';
+import 'package:zerotrust_home/adapters/tuya/tuya_finder.dart';
 import 'package:zerotrust_home/adapters/tuya/tuya_link.dart';
 import 'package:zerotrust_home/adapters/tuya/tuya_providers.dart';
 import 'package:zerotrust_home/data/home_store.dart';
@@ -98,6 +99,26 @@ const old = TuyaAnnouncement(
 
 late FakePairing pairing;
 late FakeTuyaCloud cloud;
+late FakeFinder finder;
+
+/// Looks up linked devices' addresses without a network: answers [result].
+class FakeFinder extends TuyaFinder {
+  TuyaFindResult result = const TuyaFindResult(
+    found: {},
+    vpn: false,
+    searched: true,
+  );
+  final asked = <List<String>>[];
+
+  @override
+  Future<TuyaFindResult> find(
+    List<TuyaSharedDevice> devices, {
+    Set<String> skip = const {},
+  }) async {
+    asked.add([for (final d in devices) d.deviceId]);
+    return result;
+  }
+}
 
 User account(String id) => User(
   id: id,
@@ -124,6 +145,7 @@ Widget tuyaApp(
 }) {
   pairing = FakePairing();
   cloud = FakeTuyaCloud();
+  finder = FakeFinder();
   return app(
     home,
     homes: const [flat],
@@ -136,6 +158,7 @@ Widget tuyaApp(
         (ref) => ref.watch(signedIn)?.id ?? 'local',
       ),
       tuyaAdapterProvider.overrideWithValue(pairing),
+      tuyaFinderProvider.overrideWithValue(finder),
       tuyaShareProvider.overrideWithValue(TuyaShare(send: cloud.send)),
       tuyaFoundProvider.overrideWith(
         (ref) => Stream.value({for (final f in found) f.deviceId: f}),
@@ -551,10 +574,14 @@ void main() {
     // behind a hub and isn't.
     expect(find.text('Kettle'), findsOneWidget);
     expect(
-      find.text('Not heard on the Wi-Fi yet. Tap to enter its address.'),
+      find.text("Its address wasn't found. Tap to enter it."),
       findsOneWidget,
     );
     expect(find.text('Door sensor'), findsNothing);
+    // It was looked for by its key, once; the hub's sensor wasn't.
+    expect(finder.asked, [
+      [kettle.deviceId],
+    ]);
 
     await tester.tap(find.text('Kettle'));
     await settle(tester);
@@ -579,6 +606,67 @@ void main() {
     final saved = repo.devices.single;
     expect(saved.name, 'Kettle');
     expect(saved.address['version'], '3.4');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a linked device that isn\'t heard is found by its key', (
+    tester,
+  ) async {
+    phone(tester);
+    await tester.pumpWidget(tuyaApp(const TuyaAddPage(), found: const []));
+    await settle(tester);
+    finder.result = TuyaFindResult(
+      found: {
+        kettle.deviceId: TuyaAnnouncement(
+          deviceId: kettle.deviceId,
+          ip: '192.168.1.77',
+          versionText: '3.4',
+        ),
+      },
+      vpn: false,
+      searched: true,
+    );
+    await startLink(tester);
+    cloud.approved = true;
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+
+    // Listed with the address it was found at: nothing to type.
+    expect(find.text('Kettle'), findsOneWidget);
+    expect(
+      find.text("Its address wasn't found. Tap to enter it."),
+      findsNothing,
+    );
+    await tester.tap(find.text('Kettle'));
+    await settle(tester);
+    expect(find.byType(TuyaPairPage), findsOneWidget);
+
+    pairing.speaks = TuyaVersion.v34;
+    await tester.ensureVisible(find.text('Connect'));
+    await tester.tap(find.text('Connect'));
+    await settle(tester);
+    expect(pairing.asked.map((a) => a.version), [TuyaVersion.v34]);
+    expect(pairing.asked.single.ip, '192.168.1.77');
+    expect(repo.devices.single.name, 'Kettle');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('with a VPN on, the search says so and can look again', (
+    tester,
+  ) async {
+    phone(tester);
+    await tester.pumpWidget(tuyaApp(const TuyaAddPage(), found: const []));
+    await settle(tester);
+    finder.result = const TuyaFindResult(found: {}, vpn: true, searched: true);
+    await startLink(tester);
+    cloud.approved = true;
+    await tester.pump(const Duration(seconds: 2));
+    await settle(tester);
+
+    expect(find.textContaining('A VPN is on in this phone'), findsOneWidget);
+    await tester.tap(find.text('Look for their addresses again'));
+    await settle(tester);
+    expect(finder.asked, hasLength(2));
     expect(tester.takeException(), isNull);
   });
 

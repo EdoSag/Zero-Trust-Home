@@ -24,13 +24,18 @@ class TuyaAddPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
-    final found =
-        (ref.watch(tuyaFoundProvider).value ?? const {}).values.toList()
-          ..sort((a, b) => a.ip.compareTo(b.ip));
-    final added = {
-      for (final d in ref.watch(devicesProvider).value ?? const [])
-        if (d.adapter == TuyaAdapter.adapterId) d.address['deviceId'],
-    };
+    final located = ref.watch(tuyaLocatedProvider);
+    // Heard on the Wi-Fi, or found by its key: what a device announces
+    // itself wins.
+    final found = {
+      ...located.found,
+      ...?ref.watch(tuyaFoundProvider).value,
+    }.values.toList()..sort((a, b) => a.ip.compareTo(b.ip));
+    final saved = [
+      for (final d in ref.watch(devicesProvider).value ?? const <HomeDevice>[])
+        if (d.adapter == TuyaAdapter.adapterId) d,
+    ];
+    final added = {for (final d in saved) d.address['deviceId']};
 
     final keys = ref.watch(tuyaKeysProvider);
     final heard = {for (final d in found) d.deviceId};
@@ -47,6 +52,20 @@ class TuyaAddPage extends ConsumerWidget {
             )
             .toList()
           ..sort((a, b) => a.name.compareTo(b.name));
+
+    // Linked devices the Wi-Fi scan doesn't hear are looked up by their
+    // key, so nobody has to find their addresses in the router.
+    void locate({bool again = false}) => ref
+        .read(tuyaLocatedProvider.notifier)
+        .search(
+          notHeard,
+          skip: {for (final d in saved) ?d.address['ip']},
+          again: again,
+        );
+    if (notHeard.any((d) => !located.tried.contains(d.deviceId)) &&
+        !located.searching) {
+      Future.microtask(locate);
+    }
 
     void open(TuyaAnnouncement? device, {TuyaSharedDevice? linked}) {
       Navigator.of(context).push(
@@ -92,9 +111,20 @@ class TuyaAddPage extends ConsumerWidget {
               title: Text(
                 device.name.isEmpty ? l.tuyaDefaultName : device.name,
               ),
-              subtitle: Text(l.tuyaNotHeard),
+              subtitle: Text(
+                located.searching ? l.tuyaLocating : l.tuyaNotHeard,
+              ),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => open(null, linked: device),
+            ),
+          if (notHeard.isNotEmpty && !located.searching)
+            ListTile(
+              leading: Icon(
+                located.vpn ? Icons.vpn_key_outlined : Icons.refresh,
+              ),
+              title: Text(l.tuyaLocateAgain),
+              subtitle: located.vpn ? Text(l.tuyaVpnHint) : null,
+              onTap: () => locate(again: true),
             ),
           _SearchingRow(heardAny: found.isNotEmpty),
           const Divider(),

@@ -7,6 +7,7 @@ import '../../model/device.dart';
 import 'tuya_adapter.dart';
 import 'tuya_codec.dart';
 import 'tuya_discovery.dart';
+import 'tuya_finder.dart';
 import 'tuya_share.dart';
 
 /// Android drops broadcast packets for apps that don't hold a multicast
@@ -102,5 +103,68 @@ class TuyaKeys extends Notifier<Map<String, TuyaSharedDevice>> {
       updated++;
     }
     return updated;
+  }
+}
+
+/// Looks up the addresses of linked devices on the home network.
+final tuyaFinderProvider = Provider<TuyaFinder>((ref) => TuyaFinder());
+
+/// Where the search for linked devices' addresses stands.
+class TuyaLocated {
+  const TuyaLocated({
+    this.found = const {},
+    this.searching = false,
+    this.vpn = false,
+    this.tried = const {},
+  });
+
+  /// Devices found by their key, by device id.
+  final Map<String, TuyaAnnouncement> found;
+  final bool searching;
+
+  /// A VPN was on during the last search.
+  final bool vpn;
+
+  /// Device ids looked for already.
+  final Set<String> tried;
+}
+
+final tuyaLocatedProvider =
+    NotifierProvider.autoDispose<TuyaLocator, TuyaLocated>(TuyaLocator.new);
+
+class TuyaLocator extends Notifier<TuyaLocated> {
+  @override
+  TuyaLocated build() => const TuyaLocated();
+
+  /// Looks for [devices] once; [again] looks also for those tried before.
+  Future<void> search(
+    List<TuyaSharedDevice> devices, {
+    Set<String> skip = const {},
+    bool again = false,
+  }) async {
+    if (state.searching) return;
+    final wanted = [
+      for (final d in devices)
+        if (again || !state.tried.contains(d.deviceId)) d,
+    ];
+    if (wanted.isEmpty) return;
+    state = TuyaLocated(
+      found: state.found,
+      searching: true,
+      vpn: state.vpn,
+      tried: {...state.tried, for (final d in wanted) d.deviceId},
+    );
+    TuyaFindResult? result;
+    try {
+      result = await ref.read(tuyaFinderProvider).find(wanted, skip: skip);
+    } on Object {
+      // Nothing found this time.
+    }
+    if (!ref.mounted) return;
+    state = TuyaLocated(
+      found: {...state.found, ...?result?.found},
+      vpn: result?.vpn ?? state.vpn,
+      tried: state.tried,
+    );
   }
 }
