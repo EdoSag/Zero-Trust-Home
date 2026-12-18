@@ -129,4 +129,44 @@ void main() {
     expect(result.found, isEmpty);
     expect(knocked, isEmpty);
   });
+
+  test('a connection that comes too late is closed, not kept', () async {
+    final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(server.close);
+    final accepted = <Socket>[];
+    final closed = <Future<void>>[];
+    server.listen((s) {
+      accepted.add(s);
+      closed.add(s.drain<void>().catchError((_) {}));
+    });
+
+    final result =
+        await TuyaFinder(
+          interfaces: () async => [
+            (name: 'wlan0', addresses: ['192.168.1.20']),
+          ],
+          // The plug at .9 answers, but only after the knock gave up on it.
+          connector: (host, port) async {
+            if (host != '192.168.1.9') {
+              throw const SocketException('Connection refused');
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 200));
+            return Socket.connect(server.address, server.port);
+          },
+          knockTimeout: const Duration(milliseconds: 50),
+          checkTimeout: const Duration(milliseconds: 50),
+        ).find([
+          const TuyaSharedDevice(
+            deviceId: 'abc',
+            name: 'Plug',
+            localKey: '0123456789abcdef',
+          ),
+        ]);
+
+    expect(result.found, isEmpty);
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    expect(accepted, hasLength(1));
+    // The app hung up: the plug's connection is free again.
+    await Future.wait(closed).timeout(const Duration(seconds: 1));
+  });
 }

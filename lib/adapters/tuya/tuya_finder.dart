@@ -50,7 +50,7 @@ class TuyaFinder {
     this.knockTimeout = const Duration(milliseconds: 800),
     this.checkTimeout = const Duration(seconds: 2),
     this.parallel = 48,
-  }) : _connector = connector ?? _connect,
+  }) : _custom = connector,
        _interfaces = interfaces ?? _interfacesOrNone;
 
   static Future<List<({String name, List<String> addresses})>>
@@ -62,10 +62,24 @@ class TuyaFinder {
     }
   }
 
-  static Future<Socket> _connect(String host, int port) =>
-      Socket.connect(host, port);
+  Future<Socket> _connect(String host, int port) =>
+      Socket.connect(host, port, timeout: checkTimeout);
 
-  final TuyaConnector _connector;
+  /// Connects within [limit]. An attempt given up on still runs, and may
+  /// connect later: that socket is closed at once, so it holds none of the
+  /// few connections a Tuya device takes.
+  Future<Socket> _connectWithin(String host, int port, Duration limit) async {
+    final attempt = _connector(host, port);
+    try {
+      return await attempt.timeout(limit);
+    } on TimeoutException {
+      unawaited(attempt.then((s) => s.destroy(), onError: (_) {}));
+      rethrow;
+    }
+  }
+
+  final TuyaConnector? _custom;
+  TuyaConnector get _connector => _custom ?? _connect;
   final TuyaInterfaces _interfaces;
   final int port;
   final Duration knockTimeout;
@@ -135,7 +149,7 @@ class TuyaFinder {
 
   Future<bool> _knock(String host) async {
     try {
-      final socket = await _connector(host, port).timeout(knockTimeout);
+      final socket = await _connectWithin(host, port, knockTimeout);
       socket.destroy();
       return true;
     } on Object {
@@ -168,7 +182,7 @@ class TuyaFinder {
             version: version,
             port: port,
             timeout: checkTimeout,
-            connector: _connector,
+            connector: (host, port) => _connectWithin(host, port, checkTimeout),
           );
           // 3.3 agrees on nothing first: only an answer it can read shows
           // that the key is the device's.
