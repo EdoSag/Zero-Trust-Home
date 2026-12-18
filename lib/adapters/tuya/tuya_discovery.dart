@@ -70,6 +70,9 @@ class TuyaDiscovery {
           InternetAddress.anyIPv4,
           port,
           reuseAddress: true,
+          // Shares the port with Smart Life or another app on this phone
+          // that listens too; without it one of the two hears nothing.
+          reusePort: !Platform.isWindows,
         );
         if (!_running) {
           socket.close();

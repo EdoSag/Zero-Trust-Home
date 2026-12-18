@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:zero_trust_core/zero_trust_core.dart';
 
 import '../l10n/l10n.dart';
@@ -17,25 +16,39 @@ class HomeSettingsPage extends ConsumerWidget {
     return ZtSettingsPage(
       showSyncStatus: true,
       onSignedOut: () => Navigator.of(context).popUntil((r) => r.isFirst),
-      onOpenUrl: (url) => launchUrl(url, mode: LaunchMode.externalApplication),
       privacyPolicyUrl: Uri.parse('https://zerotrust.bz/privacy'),
       termsUrl: Uri.parse('https://zerotrust.bz/terms'),
       supportUrl: Uri.parse('https://zerotrust.bz/support'),
-      appSection: [
-        ListTile(
-          leading: const Icon(Icons.home_work_outlined),
-          title: Text(l.manageHomes),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute<void>(builder: (_) => const HomesPage())),
-        ),
-        SwitchListTile(
-          secondary: const Icon(Icons.toggle_on_outlined),
-          title: Text(l.quickControls),
-          subtitle: Text(l.quickControlsBody),
-          value: ref.watch(quickControlsOnProvider),
-          onChanged: (on) => ref.read(quickControlsOnProvider.notifier).set(on),
+      // Two settings: they show on the home itself, under the app's name,
+      // and search finds them.
+      groups: [
+        ZtSettingsGroup(
+          id: 'home',
+          icon: Icons.home_work_outlined,
+          title: l.manageHomes,
+          inline: true,
+          rows: [
+            ZtSettingsRow.tile(
+              ListTile(
+                leading: const Icon(Icons.home_work_outlined),
+                title: Text(l.manageHomes),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(builder: (_) => const HomesPage()),
+                ),
+              ),
+            ),
+            ZtSettingsRow.tile(
+              SwitchListTile(
+                secondary: const Icon(Icons.toggle_on_outlined),
+                title: Text(l.quickControls),
+                subtitle: Text(l.quickControlsBody),
+                value: ref.watch(quickControlsOnProvider),
+                onChanged: (on) =>
+                    ref.read(quickControlsOnProvider.notifier).set(on),
+              ),
+            ),
+          ],
         ),
       ],
     );

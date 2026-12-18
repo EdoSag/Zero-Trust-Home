@@ -900,4 +900,42 @@ class AppL10nEn extends AppL10n {
 
   @override
   String get tuyaLinkTitleTag => 'Experimental';
+
+  @override
+  String tuyaOutletName(String name, int number) {
+    return '$name · outlet $number';
+  }
+
+  @override
+  String tuyaUsbName(String name) {
+    return '$name · USB';
+  }
+
+  @override
+  String tuyaStripAdded(String name, int count) {
+    return '$name added ($count tiles)';
+  }
+
+  @override
+  String get tuyaNotHeard => 'Its address wasn\'t found. Tap to enter it.';
+
+  @override
+  String get tuyaLocating => 'Looking for its address on your Wi-Fi…';
+
+  @override
+  String get tuyaLocateAgain => 'Look for their addresses again';
+
+  @override
+  String get tuyaVpnHint =>
+      'A VPN is on in this phone, and it may keep ZT Home from your home network. Turn it off, or allow local network access in it, then look again.';
+
+  @override
+  String get tuyaNothingHeard => 'Nothing heard on your Wi-Fi yet';
+
+  @override
+  String get tuyaNothingHeardHint =>
+      'Some routers keep devices from hearing each other, for example a guest network or client isolation. You can still add a device by its IP address, which your router\'s list of connected devices shows.';
+
+  @override
+  String get tuyaVersionAuto => 'Automatic';
 }

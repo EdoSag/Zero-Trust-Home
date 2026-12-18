@@ -66,20 +66,10 @@ final scenesCollection = ZtCollection<Scene>(
   idOf: (s) => s.id,
 );
 
-Stream<List<T>> _watch<T>(Ref ref, ZtCollection<T> c) async* {
-  final store = await ref.watch(ztLocalStoreProvider.future);
-  if (store is ZtLocalStore) {
-    yield* c.watch(store);
-  } else {
-    yield await c.list(store);
-  }
-}
-
 /// Every home of the account, oldest first.
 final homesProvider = StreamProvider<List<Home>>((ref) {
-  return _watch(ref, homesCollection).map(
-    (l) => [...l]
-      ..sort((a, b) {
+  return ztWatchCollection(ref, homesCollection).map(
+    (l) => [...l]..sort((a, b) {
         final byAge = a.createdAt.compareTo(b.createdAt);
         return byAge != 0 ? byAge : a.id.compareTo(b.id);
       }),
@@ -88,12 +78,12 @@ final homesProvider = StreamProvider<List<Home>>((ref) {
 
 /// Every room of every home.
 final roomsProvider = StreamProvider<List<Room>>(
-  (ref) => _watch(ref, roomsCollection),
+  (ref) => ztWatchCollection(ref, roomsCollection),
 );
 
 /// Every device of every home.
 final devicesProvider = StreamProvider<List<HomeDevice>>(
-  (ref) => _watch(ref, devicesCollection),
+  (ref) => ztWatchCollection(ref, devicesCollection),
 );
 
 /// The home picked on this phone (not synced: each phone shows its own).
@@ -139,35 +129,38 @@ final currentHomeProvider = Provider<Home?>((ref) {
 final currentRoomsProvider = Provider<List<Room>>((ref) {
   final home = ref.watch(currentHomeProvider);
   final rooms = ref.watch(roomsProvider).value ?? const <Room>[];
-  return rooms.where((r) => r.homeId == home?.id).toList()..sort((a, b) {
-    final byOrder = a.order.compareTo(b.order);
-    return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
-  });
+  return rooms.where((r) => r.homeId == home?.id).toList()
+    ..sort((a, b) {
+      final byOrder = a.order.compareTo(b.order);
+      return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
+    });
 });
 
 /// The current home's devices, by name.
 final currentDevicesProvider = Provider<List<HomeDevice>>((ref) {
   final home = ref.watch(currentHomeProvider);
   final devices = ref.watch(devicesProvider).value ?? const <HomeDevice>[];
-  return devices.where((d) => d.homeId == home?.id).toList()..sort((a, b) {
-    final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
-    return byName != 0 ? byName : a.id.compareTo(b.id);
-  });
+  return devices.where((d) => d.homeId == home?.id).toList()
+    ..sort((a, b) {
+      final byName = a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      return byName != 0 ? byName : a.id.compareTo(b.id);
+    });
 });
 
 /// Every scene of every home.
 final scenesProvider = StreamProvider<List<Scene>>(
-  (ref) => _watch(ref, scenesCollection),
+  (ref) => ztWatchCollection(ref, scenesCollection),
 );
 
 /// The current home's scenes, in order.
 final currentScenesProvider = Provider<List<Scene>>((ref) {
   final home = ref.watch(currentHomeProvider);
   final scenes = ref.watch(scenesProvider).value ?? const <Scene>[];
-  return scenes.where((s) => s.homeId == home?.id).toList()..sort((a, b) {
-    final byOrder = a.order.compareTo(b.order);
-    return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
-  });
+  return scenes.where((s) => s.homeId == home?.id).toList()
+    ..sort((a, b) {
+      final byOrder = a.order.compareTo(b.order);
+      return byOrder != 0 ? byOrder : a.id.compareTo(b.id);
+    });
 });
 
 final homeRepositoryProvider = Provider<HomeRepository>(

@@ -23,7 +23,9 @@ other Zero-Trust apps, built on
   in the Smart Life or Tuya app are found on the Wi-Fi, added with their
   local key, switched, and show their state and power draw live. The app
   talks to them directly (protocol 3.3, 3.4 and 3.5); Tuya's servers are not
-  involved. The local key is stored in the encrypted device item.
+  involved. The local key is stored in the encrypted device item. A power
+  strip becomes one tile per outlet, one for its USB ports and one for the
+  power the whole strip draws, all over one connection to the strip.
   "Link Smart Life" reads those keys for you: a one-time sign-in to Tuya's
   cloud (user code plus a QR code approved in Smart Life), after which the
   app signs out again. It is the sign-in Tuya made for Home Assistant.
@@ -204,6 +206,14 @@ keystore shared by all Zero-Trust apps.
   [zerotrust.bz/security](https://zerotrust.bz/security/).
 - [Privacy policy](https://zerotrust.bz/privacy/) and
   [terms](https://zerotrust.bz/terms/).
+
+## Support the project
+
+The Zero-Trust apps are free and open source, built by one developer. If they're
+useful to you, you can sponsor the work on
+[GitHub Sponsors](https://github.com/sponsors/EdoSag), once or every month.
+Sponsoring is a thank-you, not a purchase: it doesn't unlock features or change
+your account. More on [zerotrust.bz/support](https://zerotrust.bz/support/#sponsor).
 
 ## License
 

@@ -898,4 +898,42 @@ class AppL10nHe extends AppL10n {
 
   @override
   String get tuyaLinkTitleTag => 'ניסיוני';
+
+  @override
+  String tuyaOutletName(String name, int number) {
+    return '$name · שקע $number';
+  }
+
+  @override
+  String tuyaUsbName(String name) {
+    return '$name · USB';
+  }
+
+  @override
+  String tuyaStripAdded(String name, int count) {
+    return '$name נוסף ($count פריטים)';
+  }
+
+  @override
+  String get tuyaNotHeard => 'הכתובת שלו לא נמצאה. הקש כדי להזין אותה.';
+
+  @override
+  String get tuyaLocating => 'מחפש את הכתובת שלו ברשת ה-Wi-Fi…';
+
+  @override
+  String get tuyaLocateAgain => 'לחפש שוב את הכתובות שלהם';
+
+  @override
+  String get tuyaVpnHint =>
+      'VPN פועל בטלפון הזה, והוא עלול למנוע מ-ZT Home לגשת לרשת הביתית. כבה אותו, או אפשר בו גישה לרשת המקומית, ואז חפש שוב.';
+
+  @override
+  String get tuyaNothingHeard => 'עדיין לא נשמע אף מכשיר ברשת ה-Wi-Fi';
+
+  @override
+  String get tuyaNothingHeardHint =>
+      'יש נתבים שלא נותנים למכשירים לשמוע זה את זה, למשל ברשת אורחים או עם בידוד לקוחות. עדיין אפשר להוסיף מכשיר לפי כתובת ה-IP שלו, שמופיעה ברשימת המכשירים המחוברים בנתב.';
+
+  @override
+  String get tuyaVersionAuto => 'אוטומטי';
 }

@@ -71,8 +71,9 @@ class TuyaAddress {
     brightnessDp: brightnessDp,
   );
 
-  /// Everything a connection depends on.
-  String get _signature => '$deviceId|$localKey|$ip|${version.text}';
+  /// What a connection depends on. The address isn't part of it: it only
+  /// says where to look first, and the connection follows the device.
+  String get _signature => '$deviceId|$localKey|${version.text}';
 
   Set<Capability> get capabilities => {
     if (onOffDp != null) Capability.onOff,
@@ -142,6 +143,96 @@ tuyaProfile(Map<String, dynamic> dps) {
   return (type: DeviceType.other, onOff: null, power: null, brightness: null);
 }
 
+/// Which part of a Tuya device one tile in the app stands for.
+enum TuyaPart {
+  /// The whole device: a plug, a light, or a power strip's total power.
+  whole,
+
+  /// One outlet of a power strip, numbered like its data point (1 to 6).
+  outlet,
+
+  /// A power strip's USB ports, which switch together.
+  usb,
+}
+
+/// One tile a Tuya device becomes in the app.
+typedef TuyaPartProfile = ({
+  TuyaPart part,
+  int number,
+  DeviceType type,
+  String? onOff,
+  String? power,
+  String? brightness,
+});
+
+/// The tiles a device's data points make it, read once when it is added.
+/// A plug or a light is one tile, as [tuyaProfile] reads it. A power strip
+/// reports one switch per outlet (data points 1 to 6, the same numbering
+/// across brands) and often one for its USB ports (7). It becomes one tile
+/// per outlet, one for the USB ports, and one whole-strip tile for the
+/// power it measures, when it does.
+List<TuyaPartProfile> tuyaParts(Map<String, dynamic> dps) {
+  final outlets = [
+    for (var dp = 1; dp <= 6; dp++)
+      if (dps['$dp'] is bool) dp,
+  ];
+  final usb = dps['7'] is bool;
+  if (dps['1'] is! bool || outlets.length + (usb ? 1 : 0) < 2) {
+    final p = tuyaProfile(dps);
+    return [
+      (
+        part: TuyaPart.whole,
+        number: 1,
+        type: p.type,
+        onOff: p.onOff,
+        power: p.power,
+        brightness: p.brightness,
+      ),
+    ];
+  }
+  // Data point 5 is an outlet here, so only 19 can be power.
+  final power = dps['19'] is num ? '19' : null;
+  return [
+    if (power != null)
+      (
+        part: TuyaPart.whole,
+        number: 1,
+        type: DeviceType.plug,
+        onOff: null,
+        power: power,
+        brightness: null,
+      ),
+    for (final dp in outlets)
+      (
+        part: TuyaPart.outlet,
+        number: dp,
+        type: DeviceType.plug,
+        onOff: '$dp',
+        power: null,
+        brightness: null,
+      ),
+    if (usb)
+      (
+        part: TuyaPart.usb,
+        number: 1,
+        type: DeviceType.plug,
+        onOff: '7',
+        power: null,
+        brightness: null,
+      ),
+  ];
+}
+
+/// The name of one tile of a device the user named [name]. The app passes
+/// translated names; this one is for tests and logs.
+typedef TuyaPartNamer = String Function(String name, TuyaPart part, int number);
+
+String _plainPartName(String name, TuyaPart part, int number) => switch (part) {
+  TuyaPart.whole => name,
+  TuyaPart.outlet => '$name $number',
+  TuyaPart.usb => '$name USB',
+};
+
 /// Opens a link to a device. Tests pass their own.
 typedef TuyaLinkOpener =
     Future<TuyaLink> Function({
@@ -197,9 +288,9 @@ class TuyaAdapter implements DeviceAdapter {
   String get id => adapterId;
 
   /// Connects with what the user entered, reads the device's data points
-  /// and returns the device ready to save. Throws [TuyaException].
-  Future<HomeDevice> pair({
-    required String id,
+  /// and returns what to save: one device for a plug or a light, one per
+  /// part of a power strip (see [tuyaParts]). Throws [TuyaException].
+  Future<List<HomeDevice>> pair({
     required String homeId,
     required String? roomId,
     required String name,
@@ -207,6 +298,8 @@ class TuyaAdapter implements DeviceAdapter {
     required String ip,
     required TuyaVersion version,
     required String localKey,
+    required String Function() newId,
+    TuyaPartNamer partName = _plainPartName,
   }) async {
     final key = tuyaParseLocalKey(localKey);
     if (key == null) {
@@ -220,27 +313,32 @@ class TuyaAdapter implements DeviceAdapter {
     );
     try {
       final dps = await link.query();
-      final profile = tuyaProfile(dps);
-      final address = TuyaAddress(
-        deviceId: deviceId,
-        localKey: localKey.trim(),
-        ip: ip,
-        version: version,
-        onOffDp: profile.onOff,
-        powerDp: profile.power,
-        brightnessDp: profile.brightness,
-      );
-      return HomeDevice(
-        id: id,
-        homeId: homeId,
-        roomId: roomId,
-        name: name,
-        type: profile.type,
-        adapter: adapterId,
-        address: address.toJson(),
-        capabilities: address.capabilities,
-        createdAt: DateTime.now().millisecondsSinceEpoch,
-      );
+      final now = DateTime.now().millisecondsSinceEpoch;
+      return [
+        for (final p in tuyaParts(dps))
+          () {
+            final address = TuyaAddress(
+              deviceId: deviceId,
+              localKey: localKey.trim(),
+              ip: ip,
+              version: version,
+              onOffDp: p.onOff,
+              powerDp: p.power,
+              brightnessDp: p.brightness,
+            );
+            return HomeDevice(
+              id: newId(),
+              homeId: homeId,
+              roomId: roomId,
+              name: partName(name, p.part, p.number),
+              type: p.type,
+              adapter: adapterId,
+              address: address.toJson(),
+              capabilities: address.capabilities,
+              createdAt: now,
+            );
+          }(),
+      ];
     } finally {
       await link.close();
     }
@@ -250,17 +348,25 @@ class TuyaAdapter implements DeviceAdapter {
   Stream<DeviceState> watch(HomeDevice device) {
     final address = TuyaAddress.parse(device.address);
     if (address == null) return Stream.value(const DeviceState.unreachable());
-    return _session(device, address).watch();
+    return _session(device, address).watch(address);
   }
 
+  /// One connection per Tuya device, shared by all its tiles: a power
+  /// strip's outlets are one device on the network, and many devices take
+  /// only one connection at a time.
   _Session _session(HomeDevice device, TuyaAddress address) {
-    final old = _sessions[device.id];
+    final old = _sessions[address.deviceId];
     if (old != null && old.address._signature == address._signature) {
       old.device = device;
+      // Another phone followed the device to a new address: look there
+      // next, unless this connection already works.
+      if (old.link == null && old.address.ip != address.ip) {
+        old.address = old.address.withIp(address.ip);
+      }
       return old;
     }
     old?.dispose();
-    return _sessions[device.id] = _Session(this, device, address);
+    return _sessions[address.deviceId] = _Session(this, device, address);
   }
 
   @override
@@ -269,7 +375,12 @@ class TuyaAdapter implements DeviceAdapter {
     required List<HomeDevice> others,
   }) async {
     final address = TuyaAddress.parse(device.address);
-    if (address != null) discovery.forget(address.deviceId);
+    if (address == null) return;
+    // The other parts of a power strip still need to find it.
+    final shared = others.any(
+      (d) => TuyaAddress.parse(d.address)?.deviceId == address.deviceId,
+    );
+    if (!shared) discovery.forget(address.deviceId);
   }
 
   @override
@@ -279,8 +390,31 @@ class TuyaAdapter implements DeviceAdapter {
     if (address == null || dps == null) {
       throw StateError('${device.name} can\'t do ${command.capability.name}');
     }
-    final session = _sessions[device.id];
-    final link = session?.link;
+    // One device at a time: the outlets of a strip switched together (a
+    // scene, a quick tap) would otherwise each open a connection, and many
+    // devices take only one.
+    final before = _sending[address.deviceId];
+    final done = Completer<void>();
+    _sending[address.deviceId] = done.future;
+    try {
+      await before;
+      await _sendNow(address, dps);
+    } finally {
+      done.complete();
+      if (identical(_sending[address.deviceId], done.future)) {
+        _sending.remove(address.deviceId);
+      }
+    }
+  }
+
+  /// The last command waiting or under way for each Tuya device id.
+  final _sending = <String, Future<void>>{};
+
+  Future<void> _sendNow(TuyaAddress address, Map<String, dynamic> dps) async {
+    final session = _sessions[address.deviceId];
+    final link = session?.address._signature == address._signature
+        ? session?.link
+        : null;
     if (link != null && link.isOpen) {
       await link.set(dps);
       return;
@@ -335,8 +469,10 @@ class _Session {
   HomeDevice device;
   TuyaAddress address;
 
-  final _listeners = <StreamController<DeviceState>>{};
-  DeviceState _state = const DeviceState.unreachable();
+  /// Each listener with the tile it watches: the parts of a power strip
+  /// read different data points of the same connection.
+  final _listeners = <StreamController<DeviceState>, TuyaAddress>{};
+  var _reachable = false;
   var _dps = <String, dynamic>{};
   TuyaLink? link;
   StreamSubscription<Map<String, dynamic>>? _changes;
@@ -349,13 +485,13 @@ class _Session {
   var _attempt = 0;
   var _connecting = false;
 
-  Stream<DeviceState> watch() {
+  Stream<DeviceState> watch(TuyaAddress view) {
     late final StreamController<DeviceState> controller;
     controller = StreamController<DeviceState>(
       onListen: () {
         _lingering?.cancel();
-        _listeners.add(controller);
-        controller.add(_state);
+        _listeners[controller] = view;
+        controller.add(_stateFor(view));
         if (!_running) _start();
       },
       onCancel: () {
@@ -371,10 +507,14 @@ class _Session {
     return controller.stream;
   }
 
-  void _emit(DeviceState state) {
-    _state = state;
-    for (final l in _listeners.toList()) {
-      if (!l.isClosed) l.add(state);
+  DeviceState _stateFor(TuyaAddress view) => _reachable
+      ? DeviceState(values: view.read(_dps))
+      : const DeviceState.unreachable();
+
+  void _emit({required bool reachable}) {
+    _reachable = reachable;
+    for (final MapEntry(key: l, value: view) in _listeners.entries.toList()) {
+      if (!l.isClosed) l.add(_stateFor(view));
     }
   }
 
@@ -437,7 +577,7 @@ class _Session {
 
   void _onDps(Map<String, dynamic> dps) {
     _dps = {..._dps, ...dps};
-    _emit(DeviceState(values: address.read(_dps)));
+    _emit(reachable: true);
   }
 
   void _tick(TuyaLink opened) {
@@ -448,8 +588,11 @@ class _Session {
   }
 
   void _refreshPower(TuyaLink opened) {
-    final dp = int.tryParse(address.powerDp ?? '');
-    if (dp != null && opened.isOpen) opened.refresh([dp]);
+    final dps = {
+      for (final view in [address, ..._listeners.values])
+        ?int.tryParse(view.powerDp ?? ''),
+    };
+    if (dps.isNotEmpty && opened.isOpen) opened.refresh(dps.toList()..sort());
   }
 
   void _onClosed(TuyaLink closed) {
@@ -463,7 +606,7 @@ class _Session {
     unawaited(_changes?.cancel());
     _changes = null;
     _dps = {};
-    _emit(const DeviceState.unreachable());
+    _emit(reachable: false);
     if (!_running || _disposed) return;
     _startFinding();
     final seconds = [2, 4, 8, 15, 30][_attempt.clamp(0, 4)];
@@ -499,7 +642,7 @@ class _Session {
     final open = link;
     link = null;
     unawaited(open?.close());
-    _state = const DeviceState.unreachable();
+    _reachable = false;
     _dps = {};
   }
 
@@ -507,7 +650,7 @@ class _Session {
     _disposed = true;
     _lingering?.cancel();
     _stop();
-    for (final l in _listeners.toList()) {
+    for (final l in _listeners.keys.toList()) {
       unawaited(l.close());
     }
     _listeners.clear();

@@ -1518,6 +1518,66 @@ abstract class AppL10n {
   /// In en, this message translates to:
   /// **'Experimental'**
   String get tuyaLinkTitleTag;
+
+  /// One outlet of a Tuya power strip, as its own tile.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · outlet {number}'**
+  String tuyaOutletName(String name, int number);
+
+  /// The USB ports of a Tuya power strip, as one tile.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · USB'**
+  String tuyaUsbName(String name);
+
+  /// A power strip became one tile per outlet, one for USB and one for its power.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} added ({count} tiles)'**
+  String tuyaStripAdded(String name, int count);
+
+  /// No description provided for @tuyaNotHeard.
+  ///
+  /// In en, this message translates to:
+  /// **'Its address wasn\'t found. Tap to enter it.'**
+  String get tuyaNotHeard;
+
+  /// No description provided for @tuyaLocating.
+  ///
+  /// In en, this message translates to:
+  /// **'Looking for its address on your Wi-Fi…'**
+  String get tuyaLocating;
+
+  /// No description provided for @tuyaLocateAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Look for their addresses again'**
+  String get tuyaLocateAgain;
+
+  /// No description provided for @tuyaVpnHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A VPN is on in this phone, and it may keep ZT Home from your home network. Turn it off, or allow local network access in it, then look again.'**
+  String get tuyaVpnHint;
+
+  /// No description provided for @tuyaNothingHeard.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing heard on your Wi-Fi yet'**
+  String get tuyaNothingHeard;
+
+  /// No description provided for @tuyaNothingHeardHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Some routers keep devices from hearing each other, for example a guest network or client isolation. You can still add a device by its IP address, which your router\'s list of connected devices shows.'**
+  String get tuyaNothingHeardHint;
+
+  /// No description provided for @tuyaVersionAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic'**
+  String get tuyaVersionAuto;
 }
 
 class _AppL10nDelegate extends LocalizationsDelegate<AppL10n> {

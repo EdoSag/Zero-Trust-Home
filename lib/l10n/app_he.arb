@@ -236,5 +236,15 @@
   "tuyaLinkErrRefused": "Tuya דחתה את הבקשה. {detail}",
   "tuyaFoundLinked": "בכתובת {ip} · המפתח מוכן",
   "tuyaLinkExperimental": "ניסיוני: Tuya עשויה לשנות או לסגור את הכניסה הזאת. הזנת מפתחות ידנית תמשיך לעבוד.",
-  "tuyaLinkTitleTag": "ניסיוני"
+  "tuyaLinkTitleTag": "ניסיוני",
+  "tuyaOutletName": "{name} · שקע {number}",
+  "tuyaUsbName": "{name} · USB",
+  "tuyaStripAdded": "{name} נוסף ({count} פריטים)",
+  "tuyaNotHeard": "הכתובת שלו לא נמצאה. הקש כדי להזין אותה.",
+  "tuyaLocating": "מחפש את הכתובת שלו ברשת ה-Wi-Fi…",
+  "tuyaLocateAgain": "לחפש שוב את הכתובות שלהם",
+  "tuyaVpnHint": "VPN פועל בטלפון הזה, והוא עלול למנוע מ-ZT Home לגשת לרשת הביתית. כבה אותו, או אפשר בו גישה לרשת המקומית, ואז חפש שוב.",
+  "tuyaNothingHeard": "עדיין לא נשמע אף מכשיר ברשת ה-Wi-Fi",
+  "tuyaNothingHeardHint": "יש נתבים שלא נותנים למכשירים לשמוע זה את זה, למשל ברשת אורחים או עם בידוד לקוחות. עדיין אפשר להוסיף מכשיר לפי כתובת ה-IP שלו, שמופיעה ברשימת המכשירים המחוברים בנתב.",
+  "tuyaVersionAuto": "אוטומטי"
 }
